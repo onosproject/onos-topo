@@ -22,7 +22,10 @@ const (
 	devIndexPath = "pkg/tools/topo-visualizer/index.html"
 	indexPath    = "/var/topo-visualizer/index.html"
 
-	pingPeriod = 10 * time.Second
+	pingPeriod        = 10 * time.Second
+	listenAddr        = ":5152"
+	readHeaderTimeout = 10 * time.Second
+	idleTimeout       = 120 * time.Second
 )
 
 var (
@@ -55,12 +58,22 @@ func NewServer(conn *grpc.ClientConn) *Server {
 	}
 }
 
+func (s *Server) newHTTPServer(addr string) *http.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/watch", s.watchChanges)
+	mux.HandleFunc("/", s.home)
+	return &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+	}
+}
+
 // Serve starts the HTTP/WS server
 func (s *Server) Serve() error {
 	loadTemplate()
-	http.HandleFunc("/watch", s.watchChanges)
-	http.HandleFunc("/", s.home)
-	return http.ListenAndServe(":5152", nil)
+	return s.newHTTPServer(listenAddr).ListenAndServe()
 }
 
 // Load index.html template from its expected production location; sets devMode if not found
